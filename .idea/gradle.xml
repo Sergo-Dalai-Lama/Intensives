@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="GradleSettings">
+    <option name="linkedExternalProjectsSettings">
+      <GradleProjectSettings>
+        <option name="externalProjectPath" value="$PROJECT_DIR$" />
+        <option name="modules">
+          <set>
+            <option value="$PROJECT_DIR$" />
+          </set>
+        </option>
+        <option name="myGradleHome" value="C:\Gradle\gradle-9.9.0-rc-1" />
+      </GradleProjectSettings>
+      <GradleProjectSettings>
+        <option name="externalProjectPath" value="$PROJECT_DIR$/Intensive_1" />
+        <option name="modules">
+          <set>
+            <option value="$PROJECT_DIR$/Intensive_1" />
+            <option value="$PROJECT_DIR$/Intensive_1/dayFirst" />
+            <option value="$PROJECT_DIR$/Intensive_1/dayFive" />
+            <option value="$PROJECT_DIR$/Intensive_1/dayFour" />
+            <option value="$PROJECT_DIR$/Intensive_1/daySeven" />
+            <option value="$PROJECT_DIR$/Intensive_1/daySix" />
+            <option value="$PROJECT_DIR$/Intensive_1/dayTree" />
+            <option value="$PROJECT_DIR$/Intensive_1/dayTwo" />
+          </set>
+        </option>
+        <option name="myGradleHome" value="C:\Gradle\gradle-9.9.0-rc-1" />
+      </GradleProjectSettings>
+    </option>
+  </component>
+</project>
