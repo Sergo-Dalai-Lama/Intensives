@@ -15,6 +15,11 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
+tasks.withType<JavaExec>().configureEach {
+    jvmArgs("-Dfile.encoding=UTF-8")
+    systemProperty("console.encoding", "UTF-8")
+}
+
 tasks.test {
     useJUnitPlatform()
 }
