@@ -682,14 +682,178 @@ synchronized (lock1) {
 11. Обработай ситуацию, когда перевод невозможен (недостаточно средств) — без потери консистентности. 
 12. В конце выведи статистику: сколько успешных переводов, сколько отказов, финальная сумма.
 
-Дополнительно (по желанию):
-1. Сделай счётчики статистики через AtomicLong. 
-2. Реализуй «транзакционный лог» в ConcurrentLinkedQueue или BlockingQueue.
 
 Цель задачи:
 
 Почувствовать на практике race condition (если убрать синхронизацию), deadlock (если неправильный порядок блокировок), 
 проблемы видимости, преимущества concurrent-коллекций и atomic-классов, удобство BlockingQueue + ExecutorService.
 
-# Решение задачи
+# Проблемы при решении задачи
 
+Вот такой код не работает и имеет много ошибок:
+```java
+public class Main {
+    private static volatile boolean running = true;
+    private static final ConcurrentHashMap<Long,Account> map = new ConcurrentHashMap<>();//пул счетов
+    private static final ExecutorService executorTransfer = Executors.newCachedThreadPool();
+    static void main() throws InterruptedException {
+        Thread thread = new Thread(() -> {//через 1000 мс остановить работу кода
+            try {
+                Thread.sleep(1000);
+                running = false;
+            } catch (InterruptedException e) {
+                throw new RuntimeException(e);
+            }
+        });
+        thread.start();
+        System.out.println("Старт программы");
+        for (int i = 1; i <= 100; i++) {
+            Account account = new Account(i);
+            account.addBalance(ThreadLocalRandom.current().nextInt(1000));
+            map.put(account.getId(), account);
+        }
+    TaskTransfer taskTransfer = new TaskTransfer(7);//создали экземпляр на очередь из макс 7 значений
+        //производитель переводов (отдельный поток кладет переводы в очередь)
+        while(running) {
+            ExecutorService executorProducer = Executors.newSingleThreadExecutor();
+            executorProducer.submit(()-> {
+                try {
+                    taskTransfer.addTask(transferCallable());
+                    Thread.sleep(20);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }, "Producer");
+            executorProducer.shutdown();
+        }
+        //потребители переводов (два потока вытаскивают переводы из очереди)
+        ExecutorService executorConsumer = Executors.newFixedThreadPool(2);
+        while (running) {
+            for (int i = 0; i < 2; i++) {
+                executorConsumer.submit(()-> {
+                    try {
+                        Callable<Boolean> resultCallable = taskTransfer.takeTask();
+                        makeTransfer(resultCallable);
+                        Thread.sleep(35);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }, "Consumer");
+            }
+        }
+        executorConsumer.shutdown();
+        thread.join();
+        System.out.println("Останов программы");
+    }
+    static void makeTransfer(Callable<Boolean> callable) {//уже делает перевод
+      try {
+          Future<Boolean> resultFuture = executorTransfer.submit(callable);
+          boolean result = resultFuture.get();
+          System.out.println("Результат перевода "+result);
+      } catch (Exception e) {
+          System.out.println("Ошибка перевода");
+      } finally {
+          executorTransfer.shutdown();
+      }
+
+    }
+    static Callable<Boolean> transferCallable() {//возвращает возможный перевод, но еще не переведено
+        return () -> {
+            long amount = ThreadLocalRandom.current().nextInt(0,1000);
+            long fromAccountId = ThreadLocalRandom.current().nextInt(map.size());
+            long toAccountId;
+            do {
+                toAccountId = ThreadLocalRandom.current().nextInt(map.size());
+            } while (fromAccountId==toAccountId);
+            return transfer(map.get(fromAccountId),map.get(toAccountId),amount);
+        };//это callable
+    }
+
+   static boolean transfer(Account from, Account to, long amount) {
+        Account first = from.getId() < to.getId() ? from : to;//если from меньше to, присвоить first значение from,
+        // если нет, то присвоить значение to
+        Account second = to.getId() < from.getId() ? to : from;//если to меньше from, присвоить значение to,
+        //иначе присвоить значение from
+        synchronized (first) {
+            synchronized (second) {
+                if (from.getBalance() < amount) {
+                    return false;//ничего не меняем
+                }
+                from.addBalance(-amount);
+                to.addBalance(amount);
+                return true;
+            }
+        }
+    }
+}
+class TaskTransfer {
+    private final BlockingQueue<Callable<Boolean>> blockingQueue = new ArrayBlockingQueue<>(10);//создали очередь из 10
+    //будущих переводов
+    private final int capacity;//размер очереди на одновременные переводы
+    TaskTransfer(int capacity) {
+        this.capacity = capacity;
+    }
+
+    public synchronized void addTask(Callable<Boolean> task) throws InterruptedException {//положили перевод в очередь
+        while (blockingQueue.size() == capacity) {//очередь заполнена. Перевести нельзя сейчас
+           System.out.println("Очередь полна");
+            wait();
+        }
+        blockingQueue.add(task);
+        notifyAll();
+    }
+    public synchronized Callable<Boolean> takeTask() throws InterruptedException {//забрали перевод из очереди
+        while (blockingQueue.isEmpty()) {//очередь пуста, взять перевести сейчас нельзя
+            System.out.println("Очередь пуста");
+            wait();
+        }
+        Callable<Boolean> task = blockingQueue.poll();
+        notifyAll();
+        return task;
+    }
+}
+
+class Account {//класс аккаунт
+    private final long id;
+    private final AtomicLong balance = new AtomicLong(0);//атомарный баланс
+    public Account(long id) {
+        this.id = id;
+    }
+    void addBalance(long amount) {//измененное значение баланса
+        balance.updateAndGet(balance -> balance + amount);
+    }
+
+    long getBalance() {
+        return balance.get();
+    }
+    long getId() {
+        return id;
+    }
+@Override
+    public String toString() {
+        return "id "+this.id+", balance "+this.balance.get();
+    }
+}
+```
+
+Первая большая ошибка - бесконечное создание задач и неправильное завершение execute'ов:
+```java
+while(running) {
+    ExecutorService executorProducer = Executors.newSingleThreadExecutor(); // новый пул на каждой итерации
+    executorProducer.submit(...);
+    executorProducer.shutdown(); // shutdown сразу после submit — плохо
+}
+```
+То же самое с consomer'ами. После running=false, циклы выходят, но:
+- уже запущенные задачи продолжают работать
+- пулы не ждут завершения задач
+- нет awaitTermination
+
+Критическая ошибка в makeTransfer - я делаю finally {execute.shutdow} - пул закрывается после первого же перевода. Все
+последующие submit будут падать. 
+
+Неправильные id счетов: 1..100, но рандомайзер ищет 0,99.
+
+Лишние Synchronized + wait/notify в BlockingQueue. Очереди самостоятельно могут ждать и завершаться, это лишнее.
+
+Ошибки поправлены, но задача выполнена на 85%. Работает, корректно завершает работу.
