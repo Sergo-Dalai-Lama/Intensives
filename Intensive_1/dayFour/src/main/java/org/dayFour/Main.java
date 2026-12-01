@@ -1,17 +1,63 @@
 package org.dayFour;
 
-//TIP To <b>Run</b> code, press <shortcut actionId="Run"/> or
-// click the <icon src="AllIcons.Actions.Execute"/> icon in the gutter.
+import com.google.gson.JsonElement;
+
+import java.util.ArrayList;
+import java.util.List;
+
 public class Main {
     static void main() {
-        //TIP Press <shortcut actionId="ShowIntentionActions"/> with your caret at the highlighted text
-        // to see how IntelliJ IDEA suggests fixing it.
-        IO.println(String.format("Hello and welcome!"));
-
-        for (int i = 1; i <= 5; i++) {
-            //TIP Press <shortcut actionId="Debug"/> to start debugging your code. We have set one <icon src="AllIcons.Debugger.Db_set_breakpoint"/> breakpoint
-            // for you, but you can always add more by pressing <shortcut actionId="ToggleLineBreakpoint"/>.
-            IO.println("i = " + i);
+        Room room = new Room();
+        for (int i = 1;i<10;i++) {
+            User user;
+            if (i<5) {
+                 user = new User(i, "Alice");
+            } else {
+                 user = new User(i, "Layla");
+            }
+            room.addUser(user);
         }
+
     }
 }
+class User {
+    private final int id;
+    private String name;
+
+    public User(int id, String name) {
+        this.id = id;
+    }
+
+    public int getId() {
+        return id;
+    }
+}
+
+enum MessageType{
+    CHAT,
+    SYSTEM,
+    UNKNOWN
+}
+
+class Room{
+    private final List<User> users = new ArrayList<>();
+    public boolean isUser(int id){
+        return users.stream().anyMatch(u -> u.getId() == id);
+    }
+    public void addUser(User user){
+        users.add(user);
+    }
+    public void removeUser(User user){
+        users.remove(user);
+    }
+}
+record MessageChat(
+        Room room,
+        User user,
+        MessageType type,
+        String message
+){}
+record MessageEnvelope(
+        int version,
+        JsonElement payload
+){}
