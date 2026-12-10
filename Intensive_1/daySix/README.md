@@ -66,3 +66,48 @@ flowchart TD
     DH -->|доставить| U2
     DH -->|доставить| U3
 ```
+
+Во время написания кода выяснено:
+1. Нельзя создавать ThreadLocalRandom вне CompletableFuture, так как генератор создается в том же потоке, в котором его
+написали.
+2. fromJson не умеет парсить интерфейсы и расширенные классы, нужно писать или адаптер или создавать маркер типа.
+3. НЕ ЗАБЫВАТЬ ЗАПУСКАТЬ COMPLETABLEFUTURE С ПОМОЩЬЮ JOIN. НЕ ЗАБЫВАТЬ ОСТАНАВЛИВАТЬ ПОТОКИ С ПОМОЩЬЮ SHUTDOWN
+
+Проверял создание сообщений и перемещение их в очередь с помощью этого кода
+```java
+
+do {
+            Gson gson = new Gson();
+            MessageEnvelope messageEnv =  gson.fromJson(bigQueue.poll(),MessageEnvelope.class);
+            Message message = null;
+            if (messageEnv != null) {
+                switch (messageEnv.classMessage()){
+                    case 1:
+                        try {
+                            message = gson.fromJson(messageEnv.message(), Message1.class);
+                        } catch (JsonSyntaxException e) {
+                            throw new JsonSyntaxException(e);
+                        }
+                        break;
+                    case 2:
+                        try {
+                            message = gson.fromJson(messageEnv.message(), Message2.class);
+                        } catch (JsonSyntaxException e) {
+                            throw new JsonSyntaxException(e);
+                        }
+                }
+
+            }
+            if (message!=null) {
+                switch (message){
+                    case Message1(int senderID, int receiverID,String pairID, MessageType type, String text) -> {
+                        System.out.println(text);
+                    }
+                    case Message2(int senderID, int receiverID,String pairID, MessageType type, String text) ->  {
+                        System.out.println(text);
+                    }
+                }
+            }
+
+        } while (!bigQueue.isEmpty());
+```
